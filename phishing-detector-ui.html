@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PhishGuard — Multilingual SMS Phishing Detector</title>
+<style>
+/* ── DESIGN SYSTEM ── */
+:root {
+  --bg: #0d0f14;
+  --bg2: #13161e;
+  --bg3: #1a1e28;
+  --border: rgba(255,255,255,0.08);
+  --border2: rgba(255,255,255,0.14);
+  --text: #e8eaf0;
+  --text2: #9ca3b0;
+  --text3: #5a6070;
+  --purple: #7c6df0;
+  --purple-light: #a89bf4;
+  --teal: #1dc8a0;
+  --teal-light: #5de0be;
+  --red: #f04b4b;
+  --red-light: #f8a0a0;
+  --amber: #f0a020;
+  --amber-light: #f4c870;
+  --green: #4caf7d;
+  --green-light: #86d4a8;
+  --radius: 10px;
+  --radius-lg: 14px;
+  --font: 'Inter', system-ui, -apple-system, sans-serif;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: var(--bg); color: var(--text); font-family: var(--font); font-size: 15px; line-height: 1.6; min-height: 100vh; }
+
+/* ── LAYOUT ── */
+.shell { max-width: 960px; margin: 0 auto; padding: 0 20px 60px; }
+header { padding: 32px 0 24px; display: flex; align-items: center; gap: 14px; border-bottom: 1px solid var(--border); margin-bottom: 32px; }
+.logo-mark { width: 40px; height: 40px; background: var(--purple); border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 20px; }
+header h1 { font-size: 22px; font-weight: 600; letter-spacing: -0.3px; }
+header p { font-size: 13px; color: var(--text2); }
+.lang-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+.chip { font-size: 11px; padding: 3px 9px; border-radius: 20px; border: 1px solid var(--border2); color: var(--text2); background: var(--bg3); }
+
+/* ── INPUT SECTION ── */
+.input-card { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 24px; margin-bottom: 20px; }
+.input-card label { font-size: 13px; color: var(--text2); display: block; margin-bottom: 10px; text-transform: uppercase; letter-spacing: 0.06em; }
+textarea { width: 100%; min-height: 110px; background: var(--bg3); border: 1px solid var(--border2); border-radius: var(--radius); color: var(--text); font-family: var(--font); font-size: 15px; padding: 14px; resize: vertical; transition: border-color .2s; }
+textarea:focus { outline: none; border-color: var(--purple); }
+textarea::placeholder { color: var(--text3); }
+.input-row { display: flex; gap: 10px; margin-top: 12px; align-items: center; flex-wrap: wrap; }
+.examples { display: flex; gap: 6px; flex-wrap: wrap; flex: 1; }
+.ex-btn { font-size: 12px; padding: 5px 11px; border-radius: 20px; border: 1px solid var(--border2); background: var(--bg3); color: var(--text2); cursor: pointer; transition: all .15s; }
+.ex-btn:hover { border-color: var(--purple); color: var(--purple-light); }
+.analyze-btn { padding: 10px 24px; background: var(--purple); color: #fff; border: none; border-radius: var(--radius); font-size: 14px; font-weight: 500; cursor: pointer; display: flex; align-items: center; gap: 8px; transition: opacity .15s; white-space: nowrap; }
+.analyze-btn:hover { opacity: .85; }
+.analyze-btn:disabled { opacity: .45; cursor: not-allowed; }
+
+/* ── RESULT PANEL ── */
+#result-panel { display: none; animation: slideIn .3s ease; }
+@keyframes slideIn { from { opacity:0; transform: translateY(12px); } to { opacity:1; transform: none; } }
+
+.verdict-row { display: flex; align-items: center; gap: 16px; padding: 20px 24px; border-radius: var(--radius-lg) var(--radius-lg) 0 0; border: 1px solid var(--border); border-bottom: none; }
+.verdict-row.phishing { background: rgba(240,75,75,.1); border-color: rgba(240,75,75,.3); }
+.verdict-row.suspicious { background: rgba(240,160,32,.08); border-color: rgba(240,160,32,.3); }
+.verdict-row.legitimate { background: rgba(76,175,125,.08); border-color: rgba(76,175,125,.3); }
+.verdict-icon { font-size: 28px; }
+.verdict-text h2 { font-size: 18px; font-weight: 600; }
+.verdict-text p { font-size: 13px; margin-top: 2px; }
+.verdict-row.phishing .verdict-text h2 { color: var(--red-light); }
+.verdict-row.suspicious .verdict-text h2 { color: var(--amber-light); }
+.verdict-row.legitimate .verdict-text h2 { color: var(--green-light); }
+.verdict-row.phishing .verdict-text p { color: rgba(248,160,160,.7); }
+.verdict-row.suspicious .verdict-text p { color: rgba(244,200,112,.7); }
+.verdict-row.legitimate .verdict-text p { color: rgba(134,212,168,.7); }
+.score-pill { margin-left: auto; text-align: right; }
+.score-pill .num { font-size: 32px; font-weight: 700; line-height: 1; }
+.score-pill .lbl { font-size: 11px; color: var(--text2); text-transform: uppercase; letter-spacing: .06em; }
+.verdict-row.phishing .score-pill .num { color: var(--red-light); }
+.verdict-row.suspicious .score-pill .num { color: var(--amber-light); }
+.verdict-row.legitimate .score-pill .num { color: var(--green-light); }
+
+/* ── DETAILS GRID ── */
+.details-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; border: 1px solid var(--border); border-top: none; border-bottom: none; }
+.detail-cell { padding: 16px 20px; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.detail-cell:nth-child(3n) { border-right: none; }
+.detail-cell .dc-lbl { font-size: 11px; color: var(--text3); text-transform: uppercase; letter-spacing: .06em; margin-bottom: 5px; }
+.detail-cell .dc-val { font-size: 14px; font-weight: 500; }
+
+/* ── FEATURE HEATMAP ── */
+.feature-section { border: 1px solid var(--border); border-top: none; border-bottom: none; padding: 20px; }
+.section-title { font-size: 12px; color: var(--text2); text-transform: uppercase; letter-spacing: .08em; margin-bottom: 14px; display: flex; align-items: center; gap: 8px; }
+.feature-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; }
+.feat-cell { background: var(--bg3); border-radius: 8px; padding: 10px 12px; position: relative; overflow: hidden; }
+.feat-cell .f-bar { position: absolute; bottom: 0; left: 0; height: 3px; border-radius: 0 0 0 0; transition: width .4s ease; }
+.feat-cell .f-name { font-size: 11px; color: var(--text2); margin-bottom: 4px; }
+.feat-cell .f-val { font-size: 14px; font-weight: 600; }
+
+/* ── FLAGS + ANALYSIS ── */
+.flags-section { border: 1px solid var(--border); border-top: none; border-bottom: none; padding: 20px; }
+.flag-chips { display: flex; flex-wrap: wrap; gap: 7px; }
+.flag-chip { font-size: 12px; padding: 5px 12px; border-radius: 20px; background: rgba(240,75,75,.12); color: var(--red-light); border: 1px solid rgba(240,75,75,.25); }
+
+.analysis-section { border: 1px solid var(--border); border-top: none; border-radius: 0 0 var(--radius-lg) var(--radius-lg); padding: 20px; }
+.analysis-text { font-size: 14px; color: var(--text2); line-height: 1.7; margin-bottom: 12px; }
+.advice-box { background: var(--bg3); border-radius: 8px; padding: 12px 16px; font-size: 13px; color: var(--text2); border-left: 3px solid var(--purple); display: flex; gap: 10px; align-items: flex-start; }
+
+/* ── SCORE BAR ── */
+.score-bar-wrap { padding: 0 24px 20px; border: 1px solid var(--border); border-top: none; border-bottom: none; }
+.sb-track { height: 6px; background: var(--bg3); border-radius: 3px; position: relative; margin-top: 8px; }
+.sb-fill { height: 100%; border-radius: 3px; transition: width .6s ease; }
+.sb-markers { display: flex; justify-content: space-between; font-size: 10px; color: var(--text3); margin-top: 5px; }
+.sb-labels { display: flex; justify-content: space-between; font-size: 11px; color: var(--text3); }
+
+/* ── HISTORY ── */
+.history-section { margin-top: 32px; }
+.history-section h3 { font-size: 14px; font-weight: 500; color: var(--text2); margin-bottom: 12px; }
+.hist-row { display: flex; align-items: center; gap: 12px; padding: 10px 14px; background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 6px; cursor: pointer; transition: border-color .15s; }
+.hist-row:hover { border-color: var(--border2); }
+.hist-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.hist-dot.phishing { background: var(--red); }
+.hist-dot.suspicious { background: var(--amber); }
+.hist-dot.legitimate { background: var(--green); }
+.hist-preview { font-size: 13px; color: var(--text2); flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hist-meta { font-size: 12px; color: var(--text3); display: flex; gap: 10px; }
+
+/* ── STATS ROW ── */
+.stats-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 24px; }
+.stat-card { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 18px; }
+.stat-card .s-num { font-size: 26px; font-weight: 700; line-height: 1; }
+.stat-card .s-lbl { font-size: 12px; color: var(--text2); margin-top: 4px; }
+
+/* ── SPINNER ── */
+.spinner { width: 16px; height: 16px; border: 2px solid rgba(255,255,255,.3); border-top-color: #fff; border-radius: 50%; animation: spin .6s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ── RESPONSIVE ── */
+@media (max-width: 640px) {
+  .details-grid { grid-template-columns: 1fr 1fr; }
+  .stats-row { grid-template-columns: 1fr 1fr; }
+  header { flex-wrap: wrap; }
+  .lang-chips { margin-left: 0; }
+}
+</style>
+</head>
+<body>
+<div class="shell">
+
+<header>
+  <div class="logo-mark">🛡</div>
+  <div>
+    <h1>PhishGuard</h1>
+    <p>Multilingual SMS phishing detector · ML-powered</p>
+  </div>
+  <div class="lang-chips">
+    <span class="chip">Tamil</span>
+    <span class="chip">Hindi</span>
+    <span class="chip">Malayalam</span>
+    <span class="chip">Telugu</span>
+    <span class="chip">Kannada</span>
+    <span class="chip">English</span>
+    <span class="chip">Hinglish</span>
+  </div>
+</header>
+
+<!-- STATS ROW -->
+<div class="stats-row" id="stats-row">
+  <div class="stat-card"><div class="s-num" id="s-total">0</div><div class="s-lbl">Total scans</div></div>
+  <div class="stat-card"><div class="s-num" style="color:var(--red-light)" id="s-phish">0</div><div class="s-lbl">Phishing detected</div></div>
+  <div class="stat-card"><div class="s-num" style="color:var(--amber-light)" id="s-susp">0</div><div class="s-lbl">Suspicious</div></div>
+  <div class="stat-card"><div class="s-num" style="color:var(--green-light)" id="s-safe">0</div><div class="s-lbl">Legitimate</div></div>
+</div>
+
+<!-- INPUT -->
+<div class="input-card">
+  <label>SMS message to analyze</label>
+  <textarea id="sms-input" placeholder="Paste any SMS here — Tamil, Hindi, Malayalam, Telugu, Kannada, English, or Hinglish..."></textarea>
+  <div class="input-row">
+    <div class="examples">
+      <button class="ex-btn" onclick="loadEx('ta')">🇮🇳 Tamil</button>
+      <button class="ex-btn" onclick="loadEx('hi')">Hindi</button>
+      <button class="ex-btn" onclick="loadEx('ml')">Malayalam</button>
+      <button class="ex-btn" onclick="loadEx('te')">Telugu</button>
+      <button class="ex-btn" onclick="loadEx('kn')">Kannada</button>
+      <button class="ex-btn" onclick="loadEx('en')">Legitimate</button>
+    </div>
+    <button class="analyze-btn" id="analyze-btn" onclick="runAnalysis()">
+      <span id="btn-icon">🔍</span> <span id="btn-text">Analyze</span>
+    </button>
+  </div>
+</div>
+
+<!-- RESULT -->
+<div id="result-panel">
+  <div class="verdict-row" id="verdict-row">
+    <div class="verdict-icon" id="v-icon"></div>
+    <div class="verdict-text">
+      <h2 id="v-label"></h2>
+      <p id="v-sub"></p>
+    </div>
+    <div class="score-pill">
+      <div class="num" id="v-score"></div>
+      <div class="lbl">/ 100</div>
+    </div>
+  </div>
+
+  <!-- Score bar -->
+  <div class="score-bar-wrap">
+    <div class="sb-labels">
+      <span style="color:var(--green-light)">Safe</span>
+      <span style="color:var(--amber-light)">Suspicious</span>
+      <span style="color:var(--red-light)">Phishing</span>
+    </div>
+    <div class="sb-track">
+      <div class="sb-fill" id="sb-fill"></div>
+      <div style="position:absolute;top:0;left:35%;width:1px;height:100%;background:var(--border2)"></div>
+      <div style="position:absolute;top:0;left:65%;width:1px;height:100%;background:var(--border2)"></div>
+    </div>
+    <div class="sb-markers"><span>0</span><span>35</span><span>65</span><span>100</span></div>
+  </div>
+
+  <!-- Metadata cells -->
+  <div class="details-grid">
+    <div class="detail-cell"><div class="dc-lbl">Language</div><div class="dc-val" id="d-lang"></div></div>
+    <div class="detail-cell"><div class="dc-lbl">Threat type</div><div class="dc-val" id="d-type"></div></div>
+    <div class="detail-cell"><div class="dc-lbl">Confidence</div><div class="dc-val" id="d-conf"></div></div>
+  </div>
+
+  <!-- Feature heatmap -->
+  <div class="feature-section">
+    <div class="section-title">🧮 ML feature vector (19 dimensions)</div>
+    <div class="feature-grid" id="feature-grid"></div>
+  </div>
+
+  <!-- Red flags -->
+  <div class="flags-section" id="flags-section">
+    <div class="section-title">🚩 Red flags identified</div>
+    <div class="flag-chips" id="flag-chips"></div>
+  </div>
+
+  <!-- Analysis + advice -->
+  <div class="analysis-section">
+    <div class="section-title">📋 Analysis</div>
+    <div class="analysis-text" id="analysis-text"></div>
+    <div class="advice-box">
+      <span>💡</span>
+      <span id="advice-text"></span>
+    </div>
+  </div>
+</div>
+
+<!-- HISTORY -->
+<div class="history-section" id="history-section" style="display:none">
+  <h3>Recent scans</h3>
+  <div id="history-list"></div>
+</div>
+
+</div><!-- /shell -->
+
+<script>
+// ── CONFIG ──
+const API_URL = 'http://localhost:8000';  // Change to your deployed backend URL
+
+// ── EXAMPLES ──
+const EXAMPLES = {
+  ta: "உங்கள் SBI வங்கி கணக்கு தடுக்கப்பட்டுள்ளது. இப்போதே உங்கள் ATM PIN மற்றும் OTP ஐ இந்த இணைப்பில் உள்ளிடுங்கள்: http://sbi-verify.tk/login உடனடியாக செய்யாவிட்டால் கணக்கு நிரந்தரமாக மூடப்படும்.",
+  hi: "प्रिय ग्राहक, आपका HDFC Bank खाता बंद होने वाला है। अभी अपना KYC अपडेट करें: http://hdfc-kyc-update.xyz — 24 घंटे में खाता फ्रीज। OTP किसी को न बताएं।",
+  ml: "അഭിനന്ദനങ്ങൾ! Kerala Lottery-യിൽ ₹25,00,000 അടിച്ചു! ഇപ്പോൾ claim ചെയ്യാൻ bank details നൽകുക: http://kerala-prize.tk — 48 മണിക്കൂർ valid.",
+  te: "మీ Paytm వాలెట్ హ్యాక్ చేయబడింది! ₹9,999 డెబిట్ అయింది. ఆపడానికి: 9800000000. OTP చెప్పండి లేదా డబ్బు పోతుంది!",
+  kn: "ನಿಮ್ಮ Aadhaar block ಆಗಿದೆ. ತಕ್ಷಣ OTP ನೀಡಿ: http://uidai-verify.gq/update — ನೀಡದಿದ್ದರೆ ಸರ್ಕಾರಿ ಸೇವೆಗಳು ಸ್ಥಗಿತಗೊಳ್ಳುತ್ತವೆ.",
+  en: "Your OTP for SBI NetBanking login is 847291. Valid for 10 minutes. Do NOT share this OTP with anyone. SBI never asks for your OTP.",
+};
+
+function loadEx(key) {
+  document.getElementById('sms-input').value = EXAMPLES[key];
+}
+
+// ── STATS TRACKING ──
+const stats = { total: 0, phishing: 0, suspicious: 0, legitimate: 0 };
+function updateStats(verdict) {
+  stats.total++;
+  if (verdict === 'PHISHING') stats.phishing++;
+  else if (verdict === 'SUSPICIOUS') stats.suspicious++;
+  else stats.legitimate++;
+  document.getElementById('s-total').textContent = stats.total;
+  document.getElementById('s-phish').textContent = stats.phishing;
+  document.getElementById('s-susp').textContent = stats.suspicious;
+  document.getElementById('s-safe').textContent = stats.legitimate;
+}
+
+// ── HISTORY ──
+const scanHistory = [];
+function addHistory(sms, result) {
+  scanHistory.unshift({ sms: sms.substring(0, 90), result });
+  if (scanHistory.length > 8) scanHistory.pop();
+  renderHistory();
+}
+function renderHistory() {
+  if (scanHistory.length < 2) return;
+  document.getElementById('history-section').style.display = 'block';
+  const cls = v => v === 'PHISHING' ? 'phishing' : v === 'SUSPICIOUS' ? 'suspicious' : 'legitimate';
+  document.getElementById('history-list').innerHTML = scanHistory.map(h => `
+    <div class="hist-row">
+      <div class="hist-dot ${cls(h.result.verdict)}"></div>
+      <div class="hist-preview">${h.sms}${h.sms.length >= 90 ? '…' : ''}</div>
+      <div class="hist-meta">
+        <span>${h.result.language}</span>
+        <span>${h.result.threat_score}/100</span>
+        <span style="color:${cls(h.result.verdict) === 'phishing' ? 'var(--red-light)' : cls(h.result.verdict) === 'suspicious' ? 'var(--amber-light)' : 'var(--green-light)'}">${h.result.verdict}</span>
+      </div>
+    </div>
+  `).join('');
+}
+
+// ── FEATURE HEATMAP ──
+const FEAT_LABELS = [
+  'Char count','Word count','Caps ratio','Digit ratio','Special chars',
+  'Has URL','Suspicious URL','URL count','Phish keywords','Keyword density',
+  'Urgency score','Sensitive data req','Impersonation','Exclamations',
+  'Questions','Phone number','Amount detected','Multilingual','Script mixing'
+];
+
+function renderFeatures(vec) {
+  const grid = document.getElementById('feature-grid');
+  grid.innerHTML = FEAT_LABELS.map((name, i) => {
+    const v = vec[i];
+    const pct = Math.round(v * 100);
+    const color = v > 0.6 ? 'var(--red)' : v > 0.3 ? 'var(--amber)' : 'var(--teal)';
+    return `
+      <div class="feat-cell">
+        <div class="f-name">${name}</div>
+        <div class="f-val" style="color:${color}">${pct}%</div>
+        <div class="f-bar" style="width:${pct}%;background:${color}"></div>
+      </div>`;
+  }).join('');
+}
+
+// ── MAIN ANALYSIS ──
+async function runAnalysis() {
+  const sms = document.getElementById('sms-input').value.trim();
+  if (!sms) return;
+
+  const btn = document.getElementById('analyze-btn');
+  btn.disabled = true;
+  document.getElementById('btn-icon').innerHTML = '<div class="spinner"></div>';
+  document.getElementById('btn-text').textContent = 'Analyzing…';
+
+  let result;
+  try {
+    // Try real API first
+    const resp = await fetch(`${API_URL}/analyze`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: sms })
+    });
+    if (!resp.ok) throw new Error('API error');
+    result = await resp.json();
+  } catch {
+    // Fallback: run JS-port of the ML engine inline
+    result = runLocalML(sms);
+  }
+
+  renderResult(result, sms);
+  updateStats(result.verdict);
+  addHistory(sms, result);
+
+  btn.disabled = false;
+  document.getElementById('btn-icon').textContent = '🔍';
+  document.getElementById('btn-text').textContent = 'Analyze';
+}
+
+function renderResult(r, sms) {
+  const panel = document.getElementById('result-panel');
+  panel.style.display = 'block';
+  panel.style.animation = 'none';
+  void panel.offsetWidth;
+  panel.style.animation = 'slideIn .3s ease';
+
+  const vrow = document.getElementById('verdict-row');
+  const cls = r.verdict === 'PHISHING' ? 'phishing' : r.verdict === 'SUSPICIOUS' ? 'suspicious' : 'legitimate';
+  vrow.className = `verdict-row ${cls}`;
+
+  document.getElementById('v-icon').textContent = r.verdict === 'PHISHING' ? '⚠️' : r.verdict === 'SUSPICIOUS' ? '🔶' : '✅';
+  document.getElementById('v-label').textContent = r.verdict === 'PHISHING' ? 'Phishing detected' : r.verdict === 'SUSPICIOUS' ? 'Suspicious message' : 'Looks legitimate';
+  document.getElementById('v-sub').textContent = r.verdict === 'PHISHING' ? 'High risk — do not act on this message' : r.verdict === 'SUSPICIOUS' ? 'Proceed with caution' : 'No significant threats found';
+  document.getElementById('v-score').textContent = r.threat_score;
+
+  // Score bar
+  const barColor = r.verdict === 'PHISHING' ? 'var(--red)' : r.verdict === 'SUSPICIOUS' ? 'var(--amber)' : 'var(--green)';
+  document.getElementById('sb-fill').style.cssText = `width:${r.threat_score}%;background:${barColor}`;
+
+  document.getElementById('d-lang').textContent = r.language;
+  document.getElementById('d-type').textContent = r.threat_type || 'None';
+  document.getElementById('d-conf').textContent = r.confidence;
+
+  // Feature heatmap
+  renderFeatures(r.feature_vector || new Array(19).fill(0));
+
+  // Flags
+  const flagsSection = document.getElementById('flags-section');
+  const flags = r.red_flags || [];
+  if (flags.length) {
+    flagsSection.style.display = 'block';
+    document.getElementById('flag-chips').innerHTML = flags.map(f =>
+      `<span class="flag-chip">${f}</span>`
+    ).join('');
+  } else {
+    flagsSection.style.display = 'none';
+  }
+
+  document.getElementById('analysis-text').textContent = r.analysis;
+  document.getElementById('advice-text').textContent = r.advice;
+
+  panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+// ── LOCAL ML FALLBACK (JS port of ml_engine.py) ──
+function runLocalML(text) {
+  const lower = text.toLowerCase();
+
+  // Language detection
+  const RANGES = {
+    Tamil: [0x0B80, 0x0BFF], Telugu: [0x0C00, 0x0C7F],
+    Kannada: [0x0C80, 0x0CFF], Malayalam: [0x0D00, 0x0D7F],
+    Hindi: [0x0900, 0x097F]
+  };
+  const cnts = {};
+  for (const c of text) {
+    const cp = c.codePointAt(0);
+    for (const [lang, [lo, hi]] of Object.entries(RANGES)) {
+      if (cp >= lo && cp <= hi) cnts[lang] = (cnts[lang]||0)+1;
+    }
+  }
+  const language = Object.keys(cnts).length
+    ? Object.entries(cnts).sort((a,b)=>b[1]-a[1])[0][0]
+    : 'English';
+
+  // Feature extraction
+  const words = lower.split(/\s+/).filter(Boolean);
+  const wc = Math.max(words.length, 1);
+  const cc = text.length;
+
+  const caps = (text.match(/[A-Z]/g)||[]).length / Math.max(cc, 1);
+  const digits = (text.match(/\d/g)||[]).length / Math.max(cc, 1);
+  const special = (text.match(/[^a-z0-9\s]/gi)||[]).length / Math.max(cc, 1);
+
+  const urls = (lower.match(/https?:\/\/\S+|www\.\S+/g)||[]);
+  const hasUrl = urls.length > 0 ? 1 : 0;
+  const suspUrl = /\.(tk|ml|ga|cf|gq|xyz|top)|https?:\/\/\d+\.\d+|\-(verify|update|kyc|otp|login)/i.test(lower) ? 1 : 0;
+  const urlCnt = Math.min(urls.length / 5, 1);
+
+  const KEYWORDS = ['otp','pin','password','account','blocked','verify','link','urgent','expire','win','prize',
+    'lottery','free','claim','kyc','hack','freeze','atm','netbanking','bank','cvv','congratulations','aadhar'];
+  const kwHits = KEYWORDS.filter(k => lower.includes(k)).length;
+  const kwCount = Math.min(kwHits / 20, 1);
+  const kwDensity = Math.min(kwHits / wc, 1);
+
+  const urgency = /\b(urgent|immediately|now|abhi|expire|deadline|last chance|24 hour|48 hour)\b/i.test(text) ? 1 : 0;
+  const sensitive = /\b(send|share|enter|give|provide).{0,30}(otp|pin|password|cvv)\b/i.test(lower) ? 1 : 0;
+  const imperson = /\b(sbi|hdfc|icici|paytm|phonepe|uidai|aadhaar|rbi|police|court|government)\b/i.test(lower) ? 1 : 0;
+
+  const excl = Math.min(text.split('!').length - 1, 5) / 5;
+  const quest = Math.min(text.split('?').length - 1, 3) / 3;
+  const phone = /\b[6-9]\d{9}\b/.test(text) ? 1 : 0;
+  const amount = /₹\s?\d+|rs\.?\s?\d+|\d+\s*(rupees?|lakh|crore)/i.test(text) ? 1 : 0;
+
+  const scriptCnt = Object.values(RANGES).filter(([lo, hi]) =>
+    [...text].some(c => { const cp = c.codePointAt(0); return cp >= lo && cp <= hi; })
+  ).length;
+  const hasLatin = /[a-zA-Z]/.test(text) ? 1 : 0;
+  const isMulti = scriptCnt > 1 ? 1 : 0;
+  const scriptMix = Math.min((scriptCnt + (hasLatin && scriptCnt > 0 ? 1 : 0)) / 3, 1);
+
+  const vec = [
+    Math.min(cc/500, 1), Math.min(wc/100, 1), caps, digits, special,
+    hasUrl, suspUrl, urlCnt, kwCount, kwDensity,
+    urgency, sensitive, imperson, excl, quest,
+    phone, amount, isMulti, scriptMix
+  ];
+
+  // Weights (mirrors Python)
+  const W = [0.05,0.02,0.08,0.04,0.06,0.18,0.32,0.10,0.28,0.22,
+             0.20,0.38,0.18,0.06,0.04,0.08,0.05,0.03,0.04];
+  const raw = vec.reduce((s,v,i) => s + v * W[i], 0) - 0.15;
+  const prob = 1 / (1 + Math.exp(-raw * 3.5));
+  const score = Math.round(prob * 100 * 10) / 10;
+  const verdict = score >= 65 ? 'PHISHING' : score >= 35 ? 'SUSPICIOUS' : 'LEGITIMATE';
+
+  // Flags
+  const flags = [];
+  if (suspUrl) flags.push('Suspicious/malicious URL detected');
+  if (hasUrl && !suspUrl) flags.push('URL present — verify before clicking');
+  if (sensitive) flags.push('Requesting sensitive data (OTP/PIN/password)');
+  if (urgency) flags.push('Urgency/pressure language detected');
+  if (imperson) flags.push('Impersonating a bank or government body');
+  if (phone) flags.push('Contains phone number (social engineering)');
+  if (caps > 0.3) flags.push('Excessive CAPS (alarm tactic)');
+  if (/\b(lottery|prize|won|winner|congratulations)\b/i.test(lower)) flags.push('Prize/lottery lure');
+  if (/\b(arrest|police|court|legal action)\b/i.test(lower)) flags.push('Legal threat tactic');
+  if (kwCount > 0.3) flags.push(`High phishing keyword density (${language})`);
+
+  const threatType = (() => {
+    const j = flags.join(' ').toLowerCase();
+    if (score < 20) return 'None';
+    if (j.includes('otp') || j.includes('pin') || j.includes('password')) return 'Credential harvesting';
+    if (j.includes('lottery') || j.includes('prize')) return 'Lottery / prize scam';
+    if (j.includes('bank') || j.includes('kyc')) return 'Bank / KYC fraud';
+    if (j.includes('impersonat')) return 'Government / bank impersonation';
+    if (j.includes('legal') || j.includes('arrest')) return 'Legal threat scam';
+    if (j.includes('url')) return 'Malicious link';
+    return 'Generic phishing';
+  })();
+
+  const analysis = verdict === 'LEGITIMATE'
+    ? `This ${language} message shows no significant phishing indicators. Threat score is low (${score}/100) — no suspicious URLs, urgency tactics, or OTP requests detected.`
+    : verdict === 'SUSPICIOUS'
+    ? `This ${language} message contains suspicious elements (score: ${score}/100). ${flags[0] || 'Unusual patterns detected'}. Exercise caution before acting.`
+    : `This ${language} message is highly likely phishing (score: ${score}/100). Critical indicators: ${flags.slice(0,2).join('; ').toLowerCase()}. Do not click any links or share information.`;
+
+  const advice = verdict === 'LEGITIMATE'
+    ? "This message appears safe — always verify sender identity before acting on any SMS."
+    : flags.some(f => /otp|pin|password/i.test(f))
+    ? "Never share OTPs, PINs, or passwords — no legitimate service ever asks via SMS."
+    : flags.some(f => /url/i.test(f))
+    ? "Do not click links in SMS — go directly to the official website or app instead."
+    : "Block this number and report it to TRAI DND (1909) or cybercrime.gov.in.";
+
+  const dist = Math.min(Math.abs(score-35), Math.abs(score-65));
+  const confidence = dist > 20 ? 'High' : dist > 8 ? 'Medium' : 'Low';
+
+  return { language, verdict, threat_score: score, threat_type: threatType,
+           red_flags: flags, feature_vector: vec, feature_names: [], analysis, advice, confidence };
+}
+</script>
+</body>
+</html>
